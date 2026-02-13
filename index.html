@@ -1,0 +1,1651 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="Danbooruタグを日本語で選択してNovelAI用プロンプトを簡単生成">
+    <meta name="theme-color" content="#9333ea">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="プロンプトビルダー">
+    
+    <title>NovelAI プロンプトビルダー 🎨</title>
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+    
+    <!-- Icons -->
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overscroll-behavior: none;
+        }
+        .category-card {
+            transition: all 0.3s ease;
+        }
+        .category-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        .tag-badge {
+            animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.8); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .5; }
+        }
+        @supports (-webkit-touch-callout: none) {
+            .safe-area-top {
+                padding-top: env(safe-area-inset-top);
+            }
+            .safe-area-bottom {
+                padding-bottom: env(safe-area-inset-bottom);
+            }
+        }
+        .install-banner {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            animation: slideUp 0.5s ease;
+        }
+        @keyframes slideUp {
+            from { transform: translateX(-50%) translateY(100px); opacity: 0; }
+            to { transform: translateX(-50%) translateY(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-blue-50">
+    <!-- インストールバナー -->
+    <div id="installBanner" class="install-banner hidden">
+        <div class="bg-gradient-to-r from-purple-600 to-pink-600 text-white px-6 py-4 rounded-2xl shadow-2xl max-w-sm">
+            <div class="flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <span class="text-3xl">📱</span>
+                    <div>
+                        <p class="font-bold">アプリとして追加</p>
+                        <p class="text-sm text-white/90">ホーム画面から起動できます</p>
+                    </div>
+                </div>
+                <button id="installButton" class="bg-white text-purple-600 px-4 py-2 rounded-lg font-bold hover:bg-gray-100 transition">
+                    追加
+                </button>
+            </div>
+            <button id="closeBanner" class="absolute top-2 right-2 text-white/70 hover:text-white">✕</button>
+        </div>
+    </div>
+
+    <div id="app" class="p-4 pb-20 safe-area-top safe-area-bottom">
+        <div class="max-w-5xl mx-auto">
+            <!-- ヘッダー -->
+            <div class="bg-white rounded-2xl shadow-xl p-6 mb-6 text-center relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-purple-500 via-pink-500 to-blue-500"></div>
+                <h1 class="text-3xl md:text-4xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent mb-3">
+                    🎨 NovelAI プロンプトビルダー
+                </h1>
+                <p class="text-gray-600 text-base md:text-lg">
+                    日本語でタグを選んで、プロンプトを簡単作成 ✨
+                </p>
+                <div class="mt-4 flex flex-wrap justify-center gap-2 md:gap-4 text-xs md:text-sm text-gray-500">
+                    <span>📦 1200+タグ搭載</span>
+                    <span>💚 ポジティブ対応</span>
+                    <span>🔴 ネガティブ対応</span>
+                    <span>📱 PWAアプリ</span>
+                </div>
+                <div id="onlineStatus" class="mt-3 text-sm">
+                    <span class="inline-flex items-center gap-2 px-3 py-1 bg-green-100 text-green-700 rounded-full">
+                        <span class="w-2 h-2 bg-green-500 rounded-full"></span>
+                        オンライン
+                    </span>
+                </div>
+            </div>
+
+            <!-- ステータス表示 -->
+            <div class="bg-white rounded-xl shadow-lg p-4 mb-6">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl">🎯</span>
+                        <div>
+                            <p class="text-xs md:text-sm text-gray-600">選択中のタグ数</p>
+                            <p id="tagCount" class="text-xl md:text-2xl font-bold text-purple-600">0</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl">📝</span>
+                        <div>
+                            <p class="text-xs md:text-sm text-gray-600">プロンプト文字数</p>
+                            <p id="charCount" class="text-xl md:text-2xl font-bold text-pink-600">0</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- スタイルプリセット -->
+            <div class="bg-white rounded-2xl shadow-xl p-4 md:p-6 mb-6">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="text-2xl md:text-3xl">🎭</span>
+                    <h2 class="text-xl md:text-2xl font-bold text-gray-800">スタイルプリセット</h2>
+                    <span class="text-xs bg-purple-100 text-purple-700 px-2 py-1 rounded-full font-bold">品質+画風セット</span>
+                </div>
+                <p class="text-gray-500 text-sm mb-4">選択するとプロンプト先頭に自動挿入されます。他のタグと組み合わせてご使用ください。</p>
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-3" id="stylePresets">
+                </div>
+                <div id="selectedPreset" class="hidden mt-4 p-3 bg-purple-50 rounded-xl border-2 border-purple-200">
+                    <div class="flex items-center justify-between mb-2">
+                        <p class="text-xs font-bold text-purple-700">選択中のスタイル</p>
+                        <button onclick="clearPreset()" class="text-xs text-red-500 hover:text-red-700 font-bold">✕ 解除</button>
+                    </div>
+                    <p id="selectedPresetText" class="text-xs text-purple-800 font-mono break-all leading-relaxed"></p>
+                </div>
+            </div>
+
+            <!-- カテゴリ選択エリア -->
+            <div class="bg-white rounded-2xl shadow-xl p-4 md:p-6 mb-6">
+                <div class="flex items-center gap-3 mb-6">
+                    <span class="text-2xl md:text-3xl">🎨</span>
+                    <h2 class="text-xl md:text-2xl font-bold text-gray-800">タグを選択</h2>
+                </div>
+                <div id="categories" class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+                    <!-- ここにカテゴリが動的に追加される -->
+                </div>
+            </div>
+
+            <!-- 選択中のタグ -->
+            <div class="bg-white rounded-2xl shadow-xl p-4 md:p-6 mb-6">
+                <div class="flex justify-between items-center mb-6">
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl md:text-3xl">✨</span>
+                        <h2 class="text-xl md:text-2xl font-bold text-gray-800">選択中のタグ</h2>
+                    </div>
+                    <button
+                        id="clearAll"
+                        class="px-3 md:px-4 py-2 bg-gradient-to-r from-red-500 to-pink-500 text-white rounded-lg hover:from-red-600 hover:to-pink-600 transition shadow-md hidden text-sm md:text-base"
+                    >
+                        🗑️ 全削除
+                    </button>
+                </div>
+                
+                <div id="selectedTags" class="min-h-[100px]">
+                    <div class="flex items-center justify-center h-24 text-gray-400">
+                        <div class="text-center pulse">
+                            <p class="text-3xl md:text-4xl mb-2">👇</p>
+                            <p class="text-base md:text-lg">タグを選択してください</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 生成されたプロンプト（ポジティブ） -->
+            <div class="bg-gradient-to-br from-green-500 to-emerald-600 rounded-2xl shadow-xl p-4 md:p-6 text-white mb-4">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="text-2xl md:text-3xl">💚</span>
+                    <h2 class="text-xl md:text-2xl font-bold">ポジティブプロンプト</h2>
+                </div>
+                <div id="promptArea">
+                    <div class="flex items-center justify-center h-24 text-white/60">
+                        <div class="text-center">
+                            <p class="text-3xl md:text-4xl mb-2">📋</p>
+                            <p class="text-base md:text-lg">タグを選択してください</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ネガティブプロンプト（プリセット連動） -->
+            <div class="bg-gradient-to-br from-red-500 to-pink-600 rounded-2xl shadow-xl p-4 md:p-6 text-white mb-6">
+                <div class="flex items-center gap-3 mb-3">
+                    <span class="text-2xl md:text-3xl">🔴</span>
+                    <h2 class="text-xl md:text-2xl font-bold">推奨ネガティブプロンプト</h2>
+                    <span id="negativeLabel" class="text-xs bg-white/20 px-2 py-1 rounded-full">汎用版</span>
+                </div>
+                <p class="text-white/80 text-xs mb-3" id="negativeNote">※スタイルプリセットを選択すると最適化されます</p>
+                <div class="bg-white/10 backdrop-blur-sm p-4 rounded-xl mb-4 border border-white/20">
+                    <p id="negativePromptText" class="text-white font-mono text-xs md:text-sm break-all leading-relaxed">worst quality, bad quality, low quality, normal quality, lowres, displeasing, very displeasing, {bad}, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, blurry</p>
+                </div>
+                <button onclick="copyNegative()" class="w-full px-4 md:px-6 py-3 md:py-4 bg-white text-red-600 rounded-xl hover:bg-gray-100 transition font-bold text-base md:text-lg shadow-lg flex items-center justify-center gap-2">
+                    <span class="text-xl md:text-2xl">📋</span>
+                    ネガティブプロンプトをコピー
+                </button>
+            </div>
+
+            <!-- フッター -->
+            <div class="text-center mt-8 space-y-2">
+                <p class="text-gray-600 text-sm">
+                    データソース: 
+                    <a href="https://huggingface.co/datasets/p1atdev/danbooru-ja-tag-pair-20241015" 
+                       class="text-purple-600 hover:underline" target="_blank">
+                        Danbooru Tags (p1atdev)
+                    </a>
+                </p>
+                <p class="text-gray-500 text-xs">
+                    Made with ❤️ for NovelAI users | PWA v4.0
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // PWA関連の変数
+        let deferredPrompt;
+        let selectedPreset = null;
+
+        // 汎用ネガティブ（ベース）
+        const BASE_NEGATIVE = "worst quality, bad quality, low quality, lowres, displeasing, very displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, blurry";
+
+        // ===== V4.5完全再構築スタイルプリセット =====
+        // 公式ドキュメント・Danbooru実験・コミュニティ知見を統合
+        // ポイント：スタイルタグを先頭付近に、very aestheticはスタイルと競合する場合は除外
+        const STYLE_PRESETS = [
+            {
+                id: "anime_v45",
+                label: "🎌 現代アニメ",
+                color: "from-blue-500 to-indigo-600",
+                prompt: "masterpiece, best quality, absurdres, anime coloring, no lineart, soft shading, vibrant colors, beautiful detailed eyes, smooth skin, detailed face, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, very displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, blurry, realistic, photorealistic, 3d, 3d render, rough skin, skin pores, wrinkles, sketch, lineart, monochrome, greyscale, simple background"
+            },
+            {
+                id: "anime_soft",
+                label: "✨ ふんわりアニメ",
+                color: "from-sky-400 to-blue-500",
+                prompt: "masterpiece, best quality, absurdres, no lineart, diffuse shading, [anime coloring], soft focus, dreamy, pastel colors, delicate, very aesthetic, beautiful detailed eyes, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, realistic, 3d render, hard shadow, high contrast, harsh lighting, dark, monochrome, greyscale, flat color, lineart"
+            },
+            {
+                id: "digital_paint",
+                label: "🖌️ デジタルペイント",
+                color: "from-cyan-500 to-teal-600",
+                prompt: "masterpiece, best quality, absurdres, [very aesthetic], painterly, highly detailed, detailed shading, complex shading, beautiful lighting, cinematic lighting, oil painting (medium), rich colors, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, flat color, cel shading, anime coloring, simple shading, rough sketch, sketchy, unfinished, blurry, 3d render, pixel art"
+            },
+            {
+                id: "cel_shade",
+                label: "🎨 セルシェーディング",
+                color: "from-yellow-400 to-orange-500",
+                prompt: "masterpiece, best quality, absurdres, [very aesthetic], anime coloring, flat color, cel shading, hard shadow, clean lines, color trace, vibrant, clean composition, animation style, production art, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, blurry, soft shading, gradient shading, painterly, oil painting, watercolor, sketch, rough, photorealistic, 3d render, diffuse shading, complex shading"
+            },
+            {
+                id: "watercolor",
+                label: "🖌️ 水彩画",
+                color: "from-teal-400 to-emerald-500",
+                prompt: "masterpiece, best quality, absurdres, [very aesthetic], traditional media, watercolor (medium), faux traditional media, loose brushwork, transparent wash, wet-on-wet, bleeding colors, soft edges, paper texture, muted color, dreamy atmosphere, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, 3d render, digital art, CG, flat color, cel shading, anime coloring, sharp lines, hard edges, vivid colors, oversaturated, neon, pixel art"
+            },
+            {
+                id: "oil_paint",
+                label: "🎨 油絵",
+                color: "from-amber-500 to-orange-600",
+                prompt: "masterpiece, best quality, absurdres, [very aesthetic], traditional media, oil painting (medium), painterly, thick brushwork, impasto texture, rich saturation, dramatic lighting, chiaroscuro, classical composition, fine art, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, anime style, flat color, cel shading, digital art, clean lines, lineart, sketch, pixel art, 3d render, watercolor"
+            },
+            {
+                id: "sketch_pencil",
+                label: "✏️ 鉛筆スケッチ",
+                color: "from-gray-400 to-gray-600",
+                prompt: "masterpiece, best quality, absurdres, [very aesthetic], traditional media, graphite (medium), sketch, pencil sketch, rough sketch, hatching, cross-hatching, monochrome, greyscale, detailed linework, expressive lines, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, colored, full color, flat color, digital art, cel shading, anime coloring, 3d render, pixel art, oil painting, watercolor, clean digital lines"
+            },
+            {
+                id: "colored_pencil",
+                label: "🖍️ 色鉛筆",
+                color: "from-yellow-400 to-amber-500",
+                prompt: "masterpiece, best quality, absurdres, [very aesthetic], traditional media, colored pencil (medium), faux traditional media, hatching, layered coloring, textured strokes, soft blending, muted color, pale color, paper grain, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, digital art, 3d render, flat color, cel shading, smooth digital, vivid colors, oil painting, watercolor, pixel art, airbrushed"
+            },
+            {
+                id: "ink_brush",
+                label: "🖋️ 墨絵・インク",
+                color: "from-slate-600 to-slate-800",
+                prompt: "masterpiece, best quality, absurdres, [very aesthetic], traditional media, ink (medium), calligraphy brush (medium), nihonga, sumi-e, monochrome, high contrast, bold brushwork, flowing lines, minimalist, zen aesthetic, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, colored, full color, digital art, 3d render, flat color, cel shading, anime coloring, photorealistic, pixel art, watercolor, oil painting"
+            },
+            {
+                id: "realistic",
+                label: "📷 フォトリアル",
+                color: "from-zinc-500 to-stone-600",
+                prompt: "masterpiece, best quality, absurdres, [very aesthetic], realistic, photorealistic, detailed skin texture, natural lighting, subsurface scattering, rim light, cinematic lighting, photographic quality, sharp focus, depth of field, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, anime, cartoon, cel shading, flat color, lineart, sketch, pixel art, 3d cartoon, stylized, illustration, plastic skin, airbrushed, overly smooth"
+            },
+            {
+                id: "game_cg",
+                label: "🎮 ゲームCG",
+                color: "from-green-500 to-emerald-600",
+                prompt: "masterpiece, best quality, absurdres, very aesthetic, game cg, official art, detailed, clean rendering, professional illustration, rich detail, beautiful composition, polished finish, anime coloring, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, sketch, rough, unfinished, draft, messy lines, traditional media, watercolor, oil painting, dull colors, muddy colors, pixelated, 3d render"
+            },
+            {
+                id: "pixel_art",
+                label: "👾 ピクセルアート",
+                color: "from-violet-500 to-purple-700",
+                prompt: "masterpiece, best quality, pixel art, 8-bit, 16-bit, retro artstyle, limited palette, dithering, sprite, clean pixel edges, retro game, pixelated, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, smooth, anti-aliased, blurry, photorealistic, realistic, 3d render, gradient, soft edges, painterly, oil painting, watercolor, anime coloring"
+            },
+            {
+                id: "ukiyo_e",
+                label: "🗾 浮世絵",
+                color: "from-red-500 to-rose-700",
+                prompt: "masterpiece, best quality, absurdres, [very aesthetic], ukiyo-e, traditional media, woodblock print, flat color, bold outline, limited palette, japanese art, historical, nihonga, zen aesthetic, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, photorealistic, 3d render, digital art, modern anime, cel shading, soft shading, gradient, perspective distortion, western art style"
+            },
+            {
+                id: "gothic_dark",
+                label: "🌙 ゴシック・ダーク",
+                color: "from-purple-800 to-indigo-950",
+                prompt: "masterpiece, best quality, absurdres, [very aesthetic], dark, dark theme, gothic, dramatic lighting, chiaroscuro, deep shadows, rich dark tones, detailed, mysterious, elegant, atmospheric, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, bright, cheerful, pastel, flat lighting, soft lighting, kawaii, cute, simple background, overexposed, washed out, cel shading, flat color"
+            },
+            {
+                id: "retro_anime",
+                label: "📺 レトロアニメ",
+                color: "from-orange-400 to-red-500",
+                prompt: "masterpiece, best quality, absurdres, [very aesthetic], retro artstyle, year 1990, anime coloring, film grain, cel shading, vintage anime, faded colors, old anime style, ai-generated",
+                negative: "worst quality, bad quality, low quality, lowres, displeasing, bad anatomy, bad hands, text, error, missing finger, extra digits, fewer digits, cropped, jpeg artifacts, signature, watermark, modern, 3d render, photorealistic, digital art, clean digital, vivid colors, sharp modern lines, flat color"
+            }
+        ];
+
+        // カテゴリのアイコン定義
+        const CATEGORY_ICONS = {
+            quality: "⭐",
+            art_style: "🎨",
+            character_count: "👥",
+            gender: "⚧️",
+            hair_style_female: "💇‍♀️",
+            hair_style_male: "💇‍♂️",
+            bangs_style: "✂️",
+            hair_color: "🌈",
+            eye_color: "👁️",
+            eye_shape: "👀",
+            mouth_shape: "👄",
+            expression: "😊",
+            tops: "👕",
+            bottoms: "👖",
+            special_outfit: "🎭",
+            outerwear: "🧥",
+            underwear: "🩱",
+            accessories: "💎",
+            footwear: "👞",
+            headwear: "🎩",
+            eyewear: "👓",
+            items: "🎒",
+            pose: "🤸",
+            hand_pose: "✋",
+            angle: "📐",
+            background: "🏞️",
+            time: "🌅",
+            weather: "🌤️",
+            lighting: "💡",
+            effects: "✨"
+        };
+
+        // 超充実タグデータ（1200+タグ）
+        const TAGS_DATA = {
+            quality: {
+                label: "品質タグ",
+                tags: [
+                    { ja: "傑作", en: "masterpiece" },
+                    { ja: "最高品質", en: "best quality" },
+                    { ja: "高品質", en: "high quality" },
+                    { ja: "通常品質", en: "normal quality" },
+                    { ja: "超詳細", en: "ultra-detailed" },
+                    { ja: "非常に詳細", en: "extremely detailed" },
+                    { ja: "詳細", en: "detailed" },
+                    { ja: "高解像度", en: "highres" },
+                    { ja: "超高解像度", en: "absurdres" },
+                    { ja: "美しい", en: "beautiful" },
+                    { ja: "完璧", en: "perfect" },
+                    { ja: "プロフェッショナル", en: "professional" },
+                    { ja: "芸術的", en: "artistic" },
+                    { ja: "公式アート", en: "official art" }
+                ]
+            },
+            art_style: {
+                label: "画風",
+                tags: [
+                    { ja: "アニメ", en: "anime" },
+                    { ja: "イラスト", en: "illustration" },
+                    { ja: "漫画", en: "manga" },
+                    { ja: "リアル", en: "realistic" },
+                    { ja: "セミリアル", en: "semi-realistic" },
+                    { ja: "写真", en: "photo" },
+                    { ja: "写真風", en: "photorealistic" },
+                    { ja: "水彩画", en: "watercolor" },
+                    { ja: "油絵", en: "oil painting" },
+                    { ja: "アクリル絵具", en: "acrylic paint" },
+                    { ja: "パステル", en: "pastel" },
+                    { ja: "スケッチ", en: "sketch" },
+                    { ja: "鉛筆画", en: "pencil drawing" },
+                    { ja: "線画", en: "line art" },
+                    { ja: "モノクロ", en: "monochrome" },
+                    { ja: "グレースケール", en: "greyscale" },
+                    { ja: "セピア", en: "sepia" },
+                    { ja: "セル画", en: "cel shaded" },
+                    { ja: "フラットカラー", en: "flat colors" },
+                    { ja: "3D", en: "3d" },
+                    { ja: "CG", en: "cg" },
+                    { ja: "ピクセルアート", en: "pixel art" },
+                    { ja: "ドット絵", en: "dotted" },
+                    { ja: "ちびキャラ", en: "chibi" },
+                    { ja: "SDキャラ", en: "super deformed" },
+                    { ja: "コミック", en: "comic" },
+                    { ja: "絵画風", en: "painterly" },
+                    { ja: "印象派", en: "impressionism" },
+                    { ja: "抽象画", en: "abstract" },
+                    { ja: "ポップアート", en: "pop art" },
+                    { ja: "ファンタジーアート", en: "fantasy art" },
+                    { ja: "コンセプトアート", en: "concept art" },
+                    { ja: "ビジュアルノベル", en: "visual novel" },
+                    { ja: "ゲームCG", en: "game cg" }
+                ]
+            },
+            character_count: {
+                label: "キャラクター数",
+                tags: [
+                    { ja: "ソロ", en: "solo" },
+                    { ja: "1人の女の子", en: "1girl" },
+                    { ja: "2人の女の子", en: "2girls" },
+                    { ja: "3人の女の子", en: "3girls" },
+                    { ja: "4人の女の子", en: "4girls" },
+                    { ja: "5人の女の子", en: "5girls" },
+                    { ja: "6人以上の女の子", en: "6+girls" },
+                    { ja: "複数の女の子", en: "multiple girls" },
+                    { ja: "1人の男の子", en: "1boy" },
+                    { ja: "2人の男の子", en: "2boys" },
+                    { ja: "3人の男の子", en: "3boys" },
+                    { ja: "複数の男の子", en: "multiple boys" },
+                    { ja: "男女混合", en: "1girl and 1boy" },
+                    { ja: "大勢", en: "crowd" },
+                    { ja: "全員", en: "everyone" }
+                ]
+            },
+            gender: {
+                label: "性別・年齢",
+                tags: [
+                    { ja: "女性", en: "female" },
+                    { ja: "男性", en: "male" },
+                    { ja: "少女", en: "girl" },
+                    { ja: "少年", en: "boy" },
+                    { ja: "女子高生", en: "high school girl" },
+                    { ja: "男子高生", en: "high school boy" },
+                    { ja: "女性", en: "woman" },
+                    { ja: "男性", en: "man" },
+                    { ja: "幼女", en: "loli" },
+                    { ja: "ショタ", en: "shota" },
+                    { ja: "大人の女性", en: "mature female" },
+                    { ja: "大人の男性", en: "mature male" },
+                    { ja: "お姉さん", en: "onee-san" },
+                    { ja: "お兄さん", en: "onii-san" }
+                ]
+            },
+            hair_style_female: {
+                label: "髪型（女性）",
+                tags: [
+                    { ja: "ロングヘア", en: "long hair" },
+                    { ja: "ベリーロングヘア", en: "very long hair" },
+                    { ja: "超ロングヘア", en: "absurdly long hair" },
+                    { ja: "ミディアムヘア", en: "medium hair" },
+                    { ja: "ショートヘア", en: "short hair" },
+                    { ja: "ベリーショート", en: "very short hair" },
+                    { ja: "ボブカット", en: "bob cut" },
+                    { ja: "ツインテール", en: "twintails" },
+                    { ja: "低めツインテール", en: "low twintails" },
+                    { ja: "サイドテール", en: "side ponytail" },
+                    { ja: "ポニーテール", en: "ponytail" },
+                    { ja: "ハイポニーテール", en: "high ponytail" },
+                    { ja: "ローポニーテール", en: "low ponytail" },
+                    { ja: "フロントポニーテール", en: "front ponytail" },
+                    { ja: "三つ編み", en: "braid" },
+                    { ja: "ツインブレイド", en: "twin braids" },
+                    { ja: "サイドブレイド", en: "side braid" },
+                    { ja: "フレンチブレイド", en: "french braid" },
+                    { ja: "クラウンブレイド", en: "crown braid" },
+                    { ja: "お団子ヘア", en: "hair bun" },
+                    { ja: "ツインバン", en: "double bun" },
+                    { ja: "シニヨン", en: "chignon" },
+                    { ja: "ドリルヘア", en: "drill hair" },
+                    { ja: "ツインドリル", en: "twin drills" },
+                    { ja: "縦ロール", en: "vertical-striped hair" },
+                    { ja: "アホ毛", en: "ahoge" },
+                    { ja: "大きなアホ毛", en: "huge ahoge" },
+                    { ja: "アンテナヘア", en: "antenna hair" },
+                    { ja: "ストレートヘア", en: "straight hair" },
+                    { ja: "ウェーブヘア", en: "wavy hair" },
+                    { ja: "カーリーヘア", en: "curly hair" },
+                    { ja: "ツーサイドアップ", en: "two side up" },
+                    { ja: "ハーフアップ", en: "half updo" },
+                    { ja: "編み込み", en: "hair intakes" },
+                    { ja: "ヘアリボン", en: "hair ribbon" },
+                    { ja: "ヘアリング", en: "hair rings" },
+                    { ja: "ヘアオーナメント", en: "hair ornament" },
+                    { ja: "花飾り", en: "hair flower" },
+                    { ja: "髪留め", en: "hairclip" },
+                    { ja: "ヘアピン", en: "hairpin" },
+                    { ja: "シュシュ", en: "scrunchie" }
+                ]
+            },
+            hair_style_male: {
+                label: "髪型（男性）",
+                tags: [
+                    { ja: "ショートヘア", en: "short hair" },
+                    { ja: "ミディアムヘア", en: "medium hair" },
+                    { ja: "ロングヘア", en: "long hair" },
+                    { ja: "アンダーカット", en: "undercut" },
+                    { ja: "オールバック", en: "slicked back hair" },
+                    { ja: "スパイキーヘア", en: "spiked hair" },
+                    { ja: "逆立った髪", en: "spiky hair" },
+                    { ja: "ツーブロック", en: "two-block cut" },
+                    { ja: "モヒカン", en: "mohawk" },
+                    { ja: "坊主", en: "buzz cut" },
+                    { ja: "フェードカット", en: "fade haircut" },
+                    { ja: "クルーカット", en: "crew cut" },
+                    { ja: "ボサボサ頭", en: "messy hair" },
+                    { ja: "ポニーテール", en: "ponytail" },
+                    { ja: "マンバン", en: "man bun" },
+                    { ja: "トップノット", en: "topknot" },
+                    { ja: "七三分け", en: "parted hair" }
+                ]
+            },
+            bangs_style: {
+                label: "前髪スタイル",
+                tags: [
+                    { ja: "前髪", en: "bangs" },
+                    { ja: "ぱっつん", en: "blunt bangs" },
+                    { ja: "斜め前髪", en: "swept bangs" },
+                    { ja: "分け目", en: "parted bangs" },
+                    { ja: "センター分け", en: "center parted" },
+                    { ja: "サイド分け", en: "side parted" },
+                    { ja: "前髪なし", en: "no bangs" },
+                    { ja: "おでこ出し", en: "forehead" },
+                    { ja: "眉上前髪", en: "hair over eyes" },
+                    { ja: "目隠れ", en: "hair covering eyes" },
+                    { ja: "片目隠れ", en: "hair over one eye" },
+                    { ja: "隠れ目", en: "covered eyes" },
+                    { ja: "シースルーバング", en: "see-through bangs" },
+                    { ja: "長い前髪", en: "long bangs" },
+                    { ja: "ギザギザ前髪", en: "asymmetrical bangs" }
+                ]
+            },
+            hair_color: {
+                label: "髪色",
+                tags: [
+                    { ja: "金髪", en: "blonde hair" },
+                    { ja: "プラチナブロンド", en: "platinum blonde hair" },
+                    { ja: "明るい金髪", en: "light blonde hair" },
+                    { ja: "ダークブロンド", en: "dark blonde hair" },
+                    { ja: "黒髪", en: "black hair" },
+                    { ja: "茶髪", en: "brown hair" },
+                    { ja: "ライトブラウン", en: "light brown hair" },
+                    { ja: "ダークブラウン", en: "dark brown hair" },
+                    { ja: "栗色の髪", en: "chestnut hair" },
+                    { ja: "赤髪", en: "red hair" },
+                    { ja: "明るい赤髪", en: "light red hair" },
+                    { ja: "濃い赤髪", en: "dark red hair" },
+                    { ja: "赤茶髪", en: "orange hair" },
+                    { ja: "青髪", en: "blue hair" },
+                    { ja: "水色の髪", en: "light blue hair" },
+                    { ja: "紺髪", en: "dark blue hair" },
+                    { ja: "緑髪", en: "green hair" },
+                    { ja: "明るい緑髪", en: "light green hair" },
+                    { ja: "紫髪", en: "purple hair" },
+                    { ja: "薄紫の髪", en: "light purple hair" },
+                    { ja: "ピンク髪", en: "pink hair" },
+                    { ja: "白髪", en: "white hair" },
+                    { ja: "銀髪", en: "silver hair" },
+                    { ja: "グレーヘア", en: "grey hair" },
+                    { ja: "黄色の髪", en: "yellow hair" },
+                    { ja: "アクアヘア", en: "aqua hair" },
+                    { ja: "マルチカラー", en: "multicolored hair" },
+                    { ja: "グラデーション", en: "gradient hair" },
+                    { ja: "ツートーン", en: "two-tone hair" },
+                    { ja: "メッシュ", en: "streaked hair" },
+                    { ja: "虹色の髪", en: "rainbow hair" },
+                    { ja: "インナーカラー", en: "colored inner hair" }
+                ]
+            },
+            eye_color: {
+                label: "目の色",
+                tags: [
+                    { ja: "青い目", en: "blue eyes" },
+                    { ja: "水色の目", en: "aqua eyes" },
+                    { ja: "明るい青い目", en: "light blue eyes" },
+                    { ja: "濃い青い目", en: "dark blue eyes" },
+                    { ja: "赤い目", en: "red eyes" },
+                    { ja: "ピンクの目", en: "pink eyes" },
+                    { ja: "緑の目", en: "green eyes" },
+                    { ja: "黄緑の目", en: "yellow-green eyes" },
+                    { ja: "茶色の目", en: "brown eyes" },
+                    { ja: "紫の目", en: "purple eyes" },
+                    { ja: "バイオレットの目", en: "violet eyes" },
+                    { ja: "黄色の目", en: "yellow eyes" },
+                    { ja: "金色の目", en: "golden eyes" },
+                    { ja: "琥珀色の目", en: "amber eyes" },
+                    { ja: "オレンジの目", en: "orange eyes" },
+                    { ja: "グレーの目", en: "grey eyes" },
+                    { ja: "銀色の目", en: "silver eyes" },
+                    { ja: "黒い目", en: "black eyes" },
+                    { ja: "白い目", en: "white eyes" },
+                    { ja: "オッドアイ", en: "heterochromia" },
+                    { ja: "光る目", en: "glowing eyes" },
+                    { ja: "目を閉じる", en: "closed eyes" },
+                    { ja: "虹彩なし", en: "empty eyes" }
+                ]
+            },
+            eye_shape: {
+                label: "目の形",
+                tags: [
+                    { ja: "タレ目", en: "tareme" },
+                    { ja: "ツリ目", en: "tsurime" },
+                    { ja: "ジト目", en: "jitome" },
+                    { ja: "半目", en: "half-closed eyes" },
+                    { ja: "細い目", en: "narrow eyes" },
+                    { ja: "丸い目", en: "round eyes" },
+                    { ja: "大きな目", en: "large eyes" },
+                    { ja: "キラキラ目", en: "sparkling eyes" },
+                    { ja: "ハート型の目", en: "heart-shaped eyes" },
+                    { ja: "ハート瞳", en: "heart-shaped pupils" },
+                    { ja: "星型の目", en: "star-shaped eyes" },
+                    { ja: "ぐるぐる目", en: "spiral eyes" },
+                    { ja: "渦巻き目", en: "swirly eyes" },
+                    { ja: "×目", en: "x-shaped eyes" },
+                    { ja: "点目", en: "dot eyes" },
+                    { ja: "糸目", en: "closed eyes smile" },
+                    { ja: "三白眼", en: "sanpaku" },
+                    { ja: "鋭い目", en: "sharp eyes" },
+                    { ja: "眠そうな目", en: "sleepy eyes" }
+                ]
+            },
+            mouth_shape: {
+                label: "口の形",
+                tags: [
+                    { ja: "開いた口", en: "open mouth" },
+                    { ja: "閉じた口", en: "closed mouth" },
+                    { ja: "にっこり", en: ":d" },
+                    { ja: "にやり", en: ":3" },
+                    { ja: "猫口", en: "cat mouth" },
+                    { ja: "ω口", en: "w mouth" },
+                    { ja: "三角口", en: "triangle mouth" },
+                    { ja: "へ の字口", en: "frown" },
+                    { ja: "への字", en: "wavy mouth" },
+                    { ja: "尖った口", en: "puckered lips" },
+                    { ja: "小さな口", en: "small mouth" },
+                    { ja: "大きく開いた口", en: "wide open mouth" },
+                    { ja: "舌を出す", en: "tongue out" },
+                    { ja: "舌", en: "tongue" },
+                    { ja: "歯を見せる", en: "teeth" },
+                    { ja: "牙", en: "fangs" },
+                    { ja: "八重歯", en: "snaggletooth" },
+                    { ja: "口を噛む", en: "biting lip" }
+                ]
+            },
+            expression: {
+                label: "表情",
+                tags: [
+                    { ja: "笑顔", en: "smile" },
+                    { ja: "にやり", en: "grin" },
+                    { ja: "大笑い", en: "laughing" },
+                    { ja: "微笑み", en: "light smile" },
+                    { ja: "柔らかい笑顔", en: "gentle smile" },
+                    { ja: "悪い笑顔", en: "evil smile" },
+                    { ja: "頬を染める", en: "blush" },
+                    { ja: "照れる", en: "embarrassed" },
+                    { ja: "恥ずかしい", en: "shy" },
+                    { ja: "怒り", en: "angry" },
+                    { ja: "激怒", en: "furious" },
+                    { ja: "イライラ", en: "annoyed" },
+                    { ja: "むくれる", en: "pout" },
+                    { ja: "ふくれっ面", en: "sulking" },
+                    { ja: "泣く", en: "crying" },
+                    { ja: "涙", en: "tears" },
+                    { ja: "涙目", en: "teary eyes" },
+                    { ja: "号泣", en: "streaming tears" },
+                    { ja: "悲しい", en: "sad" },
+                    { ja: "落ち込む", en: "depressed" },
+                    { ja: "真面目", en: "serious" },
+                    { ja: "無表情", en: "expressionless" },
+                    { ja: "冷たい表情", en: "cold expression" },
+                    { ja: "眠い", en: "sleepy" },
+                    { ja: "寝ている", en: "sleeping" },
+                    { ja: "目を閉じる", en: "eyes closed" },
+                    { ja: "片目閉じ", en: "one eye closed" },
+                    { ja: "ウインク", en: "wink" },
+                    { ja: "にらむ", en: "glaring" },
+                    { ja: "見つめる", en: "staring" },
+                    { ja: "見上げる", en: "looking up" },
+                    { ja: "見下ろす", en: "looking down" },
+                    { ja: "横を見る", en: "looking to the side" },
+                    { ja: "遠くを見る", en: "looking afar" },
+                    { ja: "振り向く", en: "looking back" },
+                    { ja: "カメラ目線", en: "looking at viewer" },
+                    { ja: "驚き", en: "surprised" },
+                    { ja: "ショック", en: "shocked" },
+                    { ja: "嬉しい", en: "happy" },
+                    { ja: "興奮", en: "excited" },
+                    { ja: "ドヤ顔", en: "smug" },
+                    { ja: "悪戯っぽい", en: "mischievous" },
+                    { ja: "誘惑的", en: "seductive smile" },
+                    { ja: "困った顔", en: "troubled" },
+                    { ja: "疲れた", en: "tired" },
+                    { ja: "リラックス", en: "relaxed" }
+                ]
+            },
+            tops: {
+                label: "トップス",
+                tags: [
+                    { ja: "Tシャツ", en: "t-shirt" },
+                    { ja: "シャツ", en: "shirt" },
+                    { ja: "ワイシャツ", en: "dress shirt" },
+                    { ja: "ポロシャツ", en: "polo shirt" },
+                    { ja: "ブラウス", en: "blouse" },
+                    { ja: "タンクトップ", en: "tank top" },
+                    { ja: "キャミソール", en: "camisole" },
+                    { ja: "チューブトップ", en: "tube top" },
+                    { ja: "クロップトップ", en: "crop top" },
+                    { ja: "ヘソ出し", en: "midriff" },
+                    { ja: "オフショルダー", en: "off shoulder" },
+                    { ja: "ホルターネック", en: "halterneck" },
+                    { ja: "ストラップレス", en: "strapless" },
+                    { ja: "セーター", en: "sweater" },
+                    { ja: "タートルネック", en: "turtleneck" },
+                    { ja: "カーディガン", en: "cardigan" },
+                    { ja: "ベスト", en: "vest" },
+                    { ja: "パーカー", en: "hoodie" },
+                    { ja: "スウェット", en: "sweatshirt" },
+                    { ja: "ジャージ", en: "track jacket" }
+                ]
+            },
+            bottoms: {
+                label: "ボトムス",
+                tags: [
+                    { ja: "スカート", en: "skirt" },
+                    { ja: "ミニスカート", en: "miniskirt" },
+                    { ja: "マイクロスカート", en: "microskirt" },
+                    { ja: "プリーツスカート", en: "pleated skirt" },
+                    { ja: "フレアスカート", en: "frilled skirt" },
+                    { ja: "ペンシルスカート", en: "pencil skirt" },
+                    { ja: "ロングスカート", en: "long skirt" },
+                    { ja: "マキシスカート", en: "maxi skirt" },
+                    { ja: "タイトスカート", en: "tight skirt" },
+                    { ja: "ショートパンツ", en: "shorts" },
+                    { ja: "ホットパンツ", en: "short shorts" },
+                    { ja: "パンツ", en: "pants" },
+                    { ja: "スラックス", en: "slacks" },
+                    { ja: "ジーンズ", en: "jeans" },
+                    { ja: "デニム", en: "denim" },
+                    { ja: "スキニージーンズ", en: "skinny jeans" },
+                    { ja: "レギンス", en: "leggings" },
+                    { ja: "スパッツ", en: "spats" },
+                    { ja: "トレーニングパンツ", en: "track pants" },
+                    { ja: "カーゴパンツ", en: "cargo pants" }
+                ]
+            },
+            special_outfit: {
+                label: "特殊衣装",
+                tags: [
+                    { ja: "学生服", en: "school uniform" },
+                    { ja: "セーラー服", en: "serafuku" },
+                    { ja: "ブレザー制服", en: "blazer uniform" },
+                    { ja: "体操服", en: "gym uniform" },
+                    { ja: "ドレス", en: "dress" },
+                    { ja: "サンドレス", en: "sundress" },
+                    { ja: "ワンピース", en: "one-piece dress" },
+                    { ja: "イブニングドレス", en: "evening dress" },
+                    { ja: "着物", en: "kimono" },
+                    { ja: "浴衣", en: "yukata" },
+                    { ja: "振袖", en: "furisode" },
+                    { ja: "袴", en: "hakama" },
+                    { ja: "和服", en: "japanese clothes" },
+                    { ja: "チャイナドレス", en: "china dress" },
+                    { ja: "メイド服", en: "maid" },
+                    { ja: "ゴシックロリータ", en: "gothic lolita" },
+                    { ja: "ロリータファッション", en: "lolita fashion" },
+                    { ja: "ゴスロリ", en: "gothic" },
+                    { ja: "看護師", en: "nurse" },
+                    { ja: "医者", en: "doctor" },
+                    { ja: "ウェディングドレス", en: "wedding dress" },
+                    { ja: "ビジネススーツ", en: "business suit" },
+                    { ja: "タキシード", en: "tuxedo" },
+                    { ja: "軍服", en: "military uniform" },
+                    { ja: "警官", en: "police uniform" },
+                    { ja: "巫女", en: "miko" },
+                    { ja: "魔女", en: "witch" },
+                    { ja: "魔法使い", en: "wizard" },
+                    { ja: "アイドル", en: "idol" },
+                    { ja: "バニーガール", en: "playboy bunny" },
+                    { ja: "チアリーダー", en: "cheerleader" }
+                ]
+            },
+            outerwear: {
+                label: "アウター",
+                tags: [
+                    { ja: "ジャケット", en: "jacket" },
+                    { ja: "レザージャケット", en: "leather jacket" },
+                    { ja: "デニムジャケット", en: "denim jacket" },
+                    { ja: "ブレザー", en: "blazer" },
+                    { ja: "コート", en: "coat" },
+                    { ja: "トレンチコート", en: "trench coat" },
+                    { ja: "ダッフルコート", en: "duffle coat" },
+                    { ja: "ロングコート", en: "long coat" },
+                    { ja: "ウィンドブレーカー", en: "windbreaker" },
+                    { ja: "パーカー", en: "hooded jacket" },
+                    { ja: "ダウンジャケット", en: "down jacket" },
+                    { ja: "ポンチョ", en: "poncho" },
+                    { ja: "ケープ", en: "cape" },
+                    { ja: "マント", en: "cloak" }
+                ]
+            },
+            underwear: {
+                label: "下着・水着",
+                tags: [
+                    { ja: "水着", en: "swimsuit" },
+                    { ja: "ビキニ", en: "bikini" },
+                    { ja: "ワンピース水着", en: "one-piece swimsuit" },
+                    { ja: "スクール水着", en: "school swimsuit" },
+                    { ja: "競泳水着", en: "competition swimsuit" },
+                    { ja: "下着", en: "underwear" },
+                    { ja: "ランジェリー", en: "lingerie" },
+                    { ja: "ブラ", en: "bra" },
+                    { ja: "パンティ", en: "panties" },
+                    { ja: "ボクサーパンツ", en: "boxer briefs" },
+                    { ja: "裸エプロン", en: "naked apron" },
+                    { ja: "エプロン", en: "apron" },
+                    { ja: "フリルエプロン", en: "frilled apron" }
+                ]
+            },
+            accessories: {
+                label: "アクセサリー",
+                tags: [
+                    { ja: "ネックレス", en: "necklace" },
+                    { ja: "チョーカー", en: "choker" },
+                    { ja: "ペンダント", en: "pendant" },
+                    { ja: "イヤリング", en: "earrings" },
+                    { ja: "ピアス", en: "piercing" },
+                    { ja: "指輪", en: "ring" },
+                    { ja: "結婚指輪", en: "wedding ring" },
+                    { ja: "ブレスレット", en: "bracelet" },
+                    { ja: "バングル", en: "bangle" },
+                    { ja: "腕時計", en: "wristwatch" },
+                    { ja: "リボン", en: "ribbon" },
+                    { ja: "首リボン", en: "neck ribbon" },
+                    { ja: "蝶ネクタイ", en: "bowtie" },
+                    { ja: "ネクタイ", en: "necktie" },
+                    { ja: "スカーフ", en: "scarf" },
+                    { ja: "マフラー", en: "muffler" },
+                    { ja: "ベルト", en: "belt" },
+                    { ja: "サッシュ", en: "sash" }
+                ]
+            },
+            footwear: {
+                label: "靴・靴下",
+                tags: [
+                    { ja: "ニーハイ", en: "thighhighs" },
+                    { ja: "ニーソックス", en: "kneehighs" },
+                    { ja: "ストッキング", en: "stockings" },
+                    { ja: "パンスト", en: "pantyhose" },
+                    { ja: "網タイツ", en: "fishnet" },
+                    { ja: "靴下", en: "socks" },
+                    { ja: "白ソックス", en: "white socks" },
+                    { ja: "黒ソックス", en: "black socks" },
+                    { ja: "足袋", en: "tabi" },
+                    { ja: "裸足", en: "barefoot" },
+                    { ja: "靴", en: "shoes" },
+                    { ja: "ブーツ", en: "boots" },
+                    { ja: "ロングブーツ", en: "knee boots" },
+                    { ja: "ハイヒール", en: "high heels" },
+                    { ja: "パンプス", en: "pumps" },
+                    { ja: "サンダル", en: "sandals" },
+                    { ja: "スニーカー", en: "sneakers" },
+                    { ja: "ローファー", en: "loafers" },
+                    { ja: "上履き", en: "uwabaki" },
+                    { ja: "下駄", en: "geta" },
+                    { ja: "草履", en: "zouri" }
+                ]
+            },
+            headwear: {
+                label: "帽子・頭部",
+                tags: [
+                    { ja: "帽子", en: "hat" },
+                    { ja: "キャップ", en: "cap" },
+                    { ja: "野球帽", en: "baseball cap" },
+                    { ja: "ベレー帽", en: "beret" },
+                    { ja: "麦わら帽子", en: "straw hat" },
+                    { ja: "サンバイザー", en: "sun hat" },
+                    { ja: "魔女帽", en: "witch hat" },
+                    { ja: "シルクハット", en: "top hat" },
+                    { ja: "フード", en: "hood" },
+                    { ja: "フードアップ", en: "hood up" },
+                    { ja: "フードダウン", en: "hood down" },
+                    { ja: "ヘアバンド", en: "hairband" },
+                    { ja: "カチューシャ", en: "hair ornament" },
+                    { ja: "ヘッドホン", en: "headphones" },
+                    { ja: "イヤホン", en: "earphones" },
+                    { ja: "イヤーマフ", en: "earmuffs" },
+                    { ja: "ティアラ", en: "tiara" },
+                    { ja: "王冠", en: "crown" },
+                    { ja: "花冠", en: "flower crown" },
+                    { ja: "ヴェール", en: "veil" }
+                ]
+            },
+            eyewear: {
+                label: "眼鏡・眼帯",
+                tags: [
+                    { ja: "眼鏡", en: "glasses" },
+                    { ja: "丸メガネ", en: "round eyewear" },
+                    { ja: "半縁眼鏡", en: "semi-rimless eyewear" },
+                    { ja: "リムレス眼鏡", en: "rimless eyewear" },
+                    { ja: "スクエア眼鏡", en: "square eyewear" },
+                    { ja: "ウェリントン眼鏡", en: "wellington eyewear" },
+                    { ja: "オーバル眼鏡", en: "oval eyewear" },
+                    { ja: "サングラス", en: "sunglasses" },
+                    { ja: "赤いサングラス", en: "red-tinted eyewear" },
+                    { ja: "眼帯", en: "eyepatch" },
+                    { ja: "左目眼帯", en: "eyepatch on left eye" },
+                    { ja: "右目眼帯", en: "eyepatch on right eye" },
+                    { ja: "医療眼帯", en: "medical eyepatch" },
+                    { ja: "ゴーグル", en: "goggles" },
+                    { ja: "モノクル", en: "monocle" }
+                ]
+            },
+            items: {
+                label: "持ち物",
+                tags: [
+                    { ja: "バッグ", en: "bag" },
+                    { ja: "ハンドバッグ", en: "handbag" },
+                    { ja: "ショルダーバッグ", en: "shoulder bag" },
+                    { ja: "リュック", en: "backpack" },
+                    { ja: "学生カバン", en: "school bag" },
+                    { ja: "傘", en: "umbrella" },
+                    { ja: "日傘", en: "parasol" },
+                    { ja: "本", en: "book" },
+                    { ja: "スマホ", en: "smartphone" },
+                    { ja: "携帯電話", en: "cellphone" },
+                    { ja: "カメラ", en: "camera" },
+                    { ja: "剣", en: "sword" },
+                    { ja: "刀", en: "katana" },
+                    { ja: "銃", en: "gun" },
+                    { ja: "杖", en: "staff" },
+                    { ja: "魔法の杖", en: "wand" },
+                    { ja: "楽器", en: "instrument" },
+                    { ja: "ギター", en: "guitar" },
+                    { ja: "花束", en: "bouquet" },
+                    { ja: "花", en: "flower" },
+                    { ja: "バラ", en: "rose" },
+                    { ja: "食べ物", en: "food" },
+                    { ja: "飲み物", en: "drink" },
+                    { ja: "カップ", en: "cup" },
+                    { ja: "マグカップ", en: "mug" }
+                ]
+            },
+            pose: {
+                label: "基本ポーズ",
+                tags: [
+                    { ja: "立っている", en: "standing" },
+                    { ja: "片足立ち", en: "standing on one leg" },
+                    { ja: "座っている", en: "sitting" },
+                    { ja: "正座", en: "seiza" },
+                    { ja: "あぐら", en: "indian style" },
+                    { ja: "体育座り", en: "knees to chest" },
+                    { ja: "椅子に座る", en: "sitting on chair" },
+                    { ja: "床に座る", en: "sitting on floor" },
+                    { ja: "横たわる", en: "lying" },
+                    { ja: "仰向け", en: "on back" },
+                    { ja: "うつ伏せ", en: "on stomach" },
+                    { ja: "横向き", en: "on side" },
+                    { ja: "膝立ち", en: "kneeling" },
+                    { ja: "四つん這い", en: "all fours" },
+                    { ja: "しゃがむ", en: "squatting" },
+                    { ja: "かがむ", en: "crouching" },
+                    { ja: "歩く", en: "walking" },
+                    { ja: "走る", en: "running" },
+                    { ja: "ジャンプ", en: "jumping" },
+                    { ja: "飛ぶ", en: "flying" },
+                    { ja: "浮く", en: "floating" },
+                    { ja: "踊る", en: "dancing" },
+                    { ja: "ストレッチ", en: "stretching" },
+                    { ja: "寄りかかる", en: "leaning" },
+                    { ja: "壁に寄りかかる", en: "leaning against wall" },
+                    { ja: "振り向く", en: "looking back" },
+                    { ja: "抱きつく", en: "hug" },
+                    { ja: "抱きしめる", en: "embracing" },
+                    { ja: "お姫様抱っこ", en: "princess carry" },
+                    { ja: "おんぶ", en: "piggyback" },
+                    { ja: "壁ドン", en: "against wall" },
+                    { ja: "片膝立ち", en: "on one knee" },
+                    { ja: "足を組む", en: "crossed legs" },
+                    { ja: "横座り", en: "wariza" }
+                ]
+            },
+            hand_pose: {
+                label: "手のポーズ",
+                tags: [
+                    { ja: "腕を上げる", en: "arms up" },
+                    { ja: "両手を上げる", en: "arms raised" },
+                    { ja: "腕を後ろに", en: "arms behind back" },
+                    { ja: "腕を後頭部", en: "arms behind head" },
+                    { ja: "腰に手", en: "hands on hips" },
+                    { ja: "片手を腰に", en: "hand on hip" },
+                    { ja: "腕組み", en: "arms crossed" },
+                    { ja: "頬杖", en: "hand on own cheek" },
+                    { ja: "顎に手", en: "hand on own chin" },
+                    { ja: "胸に手", en: "hand on own chest" },
+                    { ja: "手を繋ぐ", en: "holding hands" },
+                    { ja: "指を絡める", en: "interlocked fingers" },
+                    { ja: "Vサイン", en: "v" },
+                    { ja: "ダブルVサイン", en: "double v" },
+                    { ja: "ピースサイン", en: "peace sign" },
+                    { ja: "サムズアップ", en: "thumbs up" },
+                    { ja: "指差し", en: "pointing" },
+                    { ja: "手を振る", en: "waving" },
+                    { ja: "敬礼", en: "salute" },
+                    { ja: "拳を握る", en: "clenched hand" },
+                    { ja: "拳を突き出す", en: "fist bump" },
+                    { ja: "手を伸ばす", en: "reaching out" },
+                    { ja: "掴む", en: "grabbing" },
+                    { ja: "触る", en: "touching" },
+                    { ja: "抱える", en: "holding" },
+                    { ja: "髪を触る", en: "hair tucking" },
+                    { ja: "髪をかき上げる", en: "hair flip" }
+                ]
+            },
+            angle: {
+                label: "構図・アングル",
+                tags: [
+                    { ja: "カウボーイショット", en: "cowboy shot" },
+                    { ja: "上半身", en: "upper body" },
+                    { ja: "バストアップ", en: "bust" },
+                    { ja: "全身", en: "full body" },
+                    { ja: "ポートレート", en: "portrait" },
+                    { ja: "顔のクローズアップ", en: "close-up" },
+                    { ja: "顔フォーカス", en: "face focus" },
+                    { ja: "目のフォーカス", en: "eye focus" },
+                    { ja: "上から", en: "from above" },
+                    { ja: "下から", en: "from below" },
+                    { ja: "横から", en: "from side" },
+                    { ja: "斜めから", en: "from diagonal" },
+                    { ja: "後ろから", en: "from behind" },
+                    { ja: "正面", en: "front view" },
+                    { ja: "側面", en: "side view" },
+                    { ja: "背面", en: "back view" },
+                    { ja: "ワイドショット", en: "wide shot" },
+                    { ja: "ロングショット", en: "long shot" },
+                    { ja: "ダッチアングル", en: "dutch angle" },
+                    { ja: "仰角", en: "low angle" },
+                    { ja: "俯角", en: "high angle" },
+                    { ja: "魚眼レンズ", en: "fisheye" },
+                    { ja: "対称構図", en: "symmetry" },
+                    { ja: "中央配置", en: "centered" },
+                    { ja: "三分割法", en: "rule of thirds" },
+                    { ja: "フォアショートニング", en: "foreshortening" },
+                    { ja: "極端なフォアショートニング", en: "extreme foreshortening" },
+                    { ja: "パースペクティブ", en: "perspective" }
+                ]
+            },
+            background: {
+                label: "背景",
+                tags: [
+                    { ja: "室内", en: "indoors" },
+                    { ja: "屋外", en: "outdoors" },
+                    { ja: "部屋", en: "room" },
+                    { ja: "寝室", en: "bedroom" },
+                    { ja: "バスルーム", en: "bathroom" },
+                    { ja: "キッチン", en: "kitchen" },
+                    { ja: "リビング", en: "living room" },
+                    { ja: "教室", en: "classroom" },
+                    { ja: "学校", en: "school" },
+                    { ja: "廊下", en: "hallway" },
+                    { ja: "図書館", en: "library" },
+                    { ja: "体育館", en: "gymnasium" },
+                    { ja: "カフェ", en: "cafe" },
+                    { ja: "レストラン", en: "restaurant" },
+                    { ja: "オフィス", en: "office" },
+                    { ja: "病院", en: "hospital" },
+                    { ja: "店", en: "shop" },
+                    { ja: "駅", en: "train station" },
+                    { ja: "電車内", en: "train interior" },
+                    { ja: "街", en: "street" },
+                    { ja: "路地", en: "alley" },
+                    { ja: "都市", en: "city" },
+                    { ja: "繁華街", en: "downtown" },
+                    { ja: "東京", en: "tokyo" },
+                    { ja: "町", en: "town" },
+                    { ja: "村", en: "village" },
+                    { ja: "田舎", en: "countryside" },
+                    { ja: "自然", en: "nature" },
+                    { ja: "森", en: "forest" },
+                    { ja: "ジャングル", en: "jungle" },
+                    { ja: "木", en: "tree" },
+                    { ja: "竹林", en: "bamboo forest" },
+                    { ja: "花畑", en: "flower field" },
+                    { ja: "草原", en: "meadow" },
+                    { ja: "平原", en: "plain" },
+                    { ja: "ビーチ", en: "beach" },
+                    { ja: "海", en: "ocean" },
+                    { ja: "海岸", en: "seaside" },
+                    { ja: "砂浜", en: "sand" },
+                    { ja: "湖", en: "lake" },
+                    { ja: "池", en: "pond" },
+                    { ja: "川", en: "river" },
+                    { ja: "滝", en: "waterfall" },
+                    { ja: "山", en: "mountain" },
+                    { ja: "丘", en: "hill" },
+                    { ja: "崖", en: "cliff" },
+                    { ja: "空", en: "sky" },
+                    { ja: "雲", en: "cloud" },
+                    { ja: "夜空", en: "night sky" },
+                    { ja: "星空", en: "starry sky" },
+                    { ja: "満月", en: "full moon" },
+                    { ja: "三日月", en: "crescent moon" },
+                    { ja: "公園", en: "park" },
+                    { ja: "庭", en: "garden" },
+                    { ja: "日本庭園", en: "japanese garden" },
+                    { ja: "屋上", en: "rooftop" },
+                    { ja: "橋", en: "bridge" },
+                    { ja: "神社", en: "shrine" },
+                    { ja: "寺", en: "temple" },
+                    { ja: "城", en: "castle" },
+                    { ja: "シンプルな背景", en: "simple background" },
+                    { ja: "白背景", en: "white background" },
+                    { ja: "黒背景", en: "black background" },
+                    { ja: "グレー背景", en: "grey background" },
+                    { ja: "グラデーション背景", en: "gradient background" },
+                    { ja: "抽象的背景", en: "abstract background" }
+                ]
+            },
+            time: {
+                label: "時間帯",
+                tags: [
+                    { ja: "昼", en: "day" },
+                    { ja: "朝", en: "morning" },
+                    { ja: "早朝", en: "early morning" },
+                    { ja: "午後", en: "afternoon" },
+                    { ja: "夕方", en: "evening" },
+                    { ja: "夜", en: "night" },
+                    { ja: "深夜", en: "late night" },
+                    { ja: "真夜中", en: "midnight" },
+                    { ja: "日の出", en: "sunrise" },
+                    { ja: "日の入り", en: "sunset" },
+                    { ja: "夕暮れ", en: "dusk" },
+                    { ja: "黎明", en: "dawn" },
+                    { ja: "ゴールデンアワー", en: "golden hour" },
+                    { ja: "ブルーアワー", en: "blue hour" },
+                    { ja: "黄昏", en: "twilight" }
+                ]
+            },
+            weather: {
+                label: "天候",
+                tags: [
+                    { ja: "晴れ", en: "sunny" },
+                    { ja: "快晴", en: "clear sky" },
+                    { ja: "曇り", en: "cloudy" },
+                    { ja: "雨", en: "rain" },
+                    { ja: "大雨", en: "heavy rain" },
+                    { ja: "小雨", en: "light rain" },
+                    { ja: "雪", en: "snow" },
+                    { ja: "吹雪", en: "blizzard" },
+                    { ja: "霧", en: "fog" },
+                    { ja: "靄", en: "mist" },
+                    { ja: "雷", en: "thunder" },
+                    { ja: "嵐", en: "storm" },
+                    { ja: "風", en: "wind" },
+                    { ja: "強風", en: "windy" }
+                ]
+            },
+            lighting: {
+                label: "ライティング",
+                tags: [
+                    { ja: "太陽光", en: "sunlight" },
+                    { ja: "月光", en: "moonlight" },
+                    { ja: "自然光", en: "natural lighting" },
+                    { ja: "スタジオライト", en: "studio lighting" },
+                    { ja: "リムライト", en: "rim lighting" },
+                    { ja: "逆光", en: "backlighting" },
+                    { ja: "側面光", en: "side lighting" },
+                    { ja: "上からの光", en: "top lighting" },
+                    { ja: "下からの光", en: "bottom lighting" },
+                    { ja: "ドラマチックな照明", en: "dramatic lighting" },
+                    { ja: "柔らかい照明", en: "soft lighting" },
+                    { ja: "強い照明", en: "hard lighting" },
+                    { ja: "ボリュメトリックライト", en: "volumetric lighting" },
+                    { ja: "ゴッドレイ", en: "god rays" },
+                    { ja: "環境光", en: "ambient light" },
+                    { ja: "ネオンライト", en: "neon lights" },
+                    { ja: "キャンドルライト", en: "candlelight" },
+                    { ja: "ランタン", en: "lantern" },
+                    { ja: "光線", en: "light rays" },
+                    { ja: "光の筋", en: "light beam" },
+                    { ja: "レンズフレア", en: "lens flare" },
+                    { ja: "ブルーム効果", en: "bloom" },
+                    { ja: "光る", en: "glowing" },
+                    { ja: "発光", en: "luminescent" },
+                    { ja: "影", en: "shadow" },
+                    { ja: "長い影", en: "long shadow" },
+                    { ja: "シルエット", en: "silhouette" },
+                    { ja: "コントラスト", en: "contrast" },
+                    { ja: "明暗", en: "chiaroscuro" }
+                ]
+            },
+            effects: {
+                label: "特殊効果",
+                tags: [
+                    { ja: "被写界深度", en: "depth of field" },
+                    { ja: "ぼかし", en: "blurry" },
+                    { ja: "背景ぼかし", en: "blurry background" },
+                    { ja: "前景ぼかし", en: "blurry foreground" },
+                    { ja: "ボケ", en: "bokeh" },
+                    { ja: "モーションブラー", en: "motion blur" },
+                    { ja: "放射ブラー", en: "radial blur" },
+                    { ja: "フィルムグレイン", en: "film grain" },
+                    { ja: "ビネット", en: "vignette" },
+                    { ja: "色収差", en: "chromatic aberration" },
+                    { ja: "キラキラ", en: "sparkle" },
+                    { ja: "輝き", en: "sparkling" },
+                    { ja: "光る", en: "glowing" },
+                    { ja: "光の粒子", en: "light particles" },
+                    { ja: "花びら", en: "petals" },
+                    { ja: "散る花びら", en: "falling petals" },
+                    { ja: "桜", en: "cherry blossoms" },
+                    { ja: "桜吹雪", en: "cherry blossom storm" },
+                    { ja: "葉", en: "leaves" },
+                    { ja: "落ち葉", en: "falling leaves" },
+                    { ja: "紅葉", en: "autumn leaves" },
+                    { ja: "雪", en: "snow" },
+                    { ja: "雪が降る", en: "snowing" },
+                    { ja: "雪の結晶", en: "snowflakes" },
+                    { ja: "雨", en: "rain" },
+                    { ja: "雨粒", en: "raindrops" },
+                    { ja: "風", en: "wind" },
+                    { ja: "強風", en: "strong wind" },
+                    { ja: "風に吹かれる", en: "wind lift" },
+                    { ja: "オーラ", en: "aura" },
+                    { ja: "魔法", en: "magic" },
+                    { ja: "魔法陣", en: "magic circle" },
+                    { ja: "エネルギー", en: "energy" },
+                    { ja: "電気", en: "electricity" },
+                    { ja: "雷", en: "lightning" },
+                    { ja: "炎", en: "fire" },
+                    { ja: "業火", en: "flames" },
+                    { ja: "水", en: "water" },
+                    { ja: "水飛沫", en: "water drop" },
+                    { ja: "泡", en: "bubble" },
+                    { ja: "煙", en: "smoke" },
+                    { ja: "霧", en: "fog" },
+                    { ja: "靄", en: "mist" },
+                    { ja: "蒸気", en: "steam" },
+                    { ja: "星", en: "star" },
+                    { ja: "流れ星", en: "shooting star" }
+                ]
+            }
+        };
+
+        // 状態管理
+        let selectedTags = [];
+
+        // PWA: Service Worker登録
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('service-worker.js')
+                    .then(registration => {
+                        console.log('ServiceWorker registered:', registration);
+                    })
+                    .catch(err => {
+                        console.log('ServiceWorker registration failed:', err);
+                    });
+            });
+        }
+
+        // PWA: インストールプロンプト
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            
+            const banner = document.getElementById('installBanner');
+            banner.classList.remove('hidden');
+            
+            document.getElementById('installButton').addEventListener('click', async () => {
+                banner.classList.add('hidden');
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                console.log(`User response: ${outcome}`);
+                deferredPrompt = null;
+            });
+            
+            document.getElementById('closeBanner').addEventListener('click', () => {
+                banner.classList.add('hidden');
+            });
+        });
+
+        window.addEventListener('appinstalled', () => {
+            console.log('PWA installed successfully');
+        });
+
+        // オンライン/オフライン検知
+        function updateOnlineStatus() {
+            const statusEl = document.getElementById('onlineStatus');
+            if (navigator.onLine) {
+                statusEl.innerHTML = `
+                    <span class="inline-flex items-center gap-2 px-3 py-1 bg-green-100 text-green-700 rounded-full">
+                        <span class="w-2 h-2 bg-green-500 rounded-full"></span>
+                        オンライン
+                    </span>
+                `;
+            } else {
+                statusEl.innerHTML = `
+                    <span class="inline-flex items-center gap-2 px-3 py-1 bg-orange-100 text-orange-700 rounded-full">
+                        <span class="w-2 h-2 bg-orange-500 rounded-full"></span>
+                        オフライン
+                    </span>
+                `;
+            }
+        }
+
+        window.addEventListener('online', updateOnlineStatus);
+        window.addEventListener('offline', updateOnlineStatus);
+
+        // 初期化
+        function init() {
+            renderStylePresets();
+            renderCategories();
+            document.getElementById('clearAll').addEventListener('click', clearAllTags);
+            updateOnlineStatus();
+            
+            const saved = localStorage.getItem('selectedTags');
+            if (saved) {
+                selectedTags = JSON.parse(saved);
+                updateUI();
+            }
+            const savedPreset = localStorage.getItem('selectedPreset');
+            if (savedPreset) {
+                selectedPreset = JSON.parse(savedPreset);
+                updatePresetUI();
+            }
+        }
+
+        // スタイルプリセットのレンダリング
+        function renderStylePresets() {
+            const container = document.getElementById('stylePresets');
+            container.innerHTML = '';
+            STYLE_PRESETS.forEach(preset => {
+                const btn = document.createElement('button');
+                const isSelected = selectedPreset && selectedPreset.id === preset.id;
+                btn.className = `relative p-3 rounded-xl text-white font-bold text-xs md:text-sm text-left transition-all shadow-md hover:scale-105 bg-gradient-to-br ${preset.color} ${isSelected ? 'ring-4 ring-offset-2 ring-purple-400 scale-105' : ''}`;
+                btn.innerHTML = `
+                    ${isSelected ? '<span class="absolute top-1 right-1 text-lg">✅</span>' : ''}
+                    <span class="block">${preset.label}</span>
+                `;
+                btn.addEventListener('click', () => selectPreset(preset));
+                container.appendChild(btn);
+            });
+        }
+
+        // プリセット選択
+        function selectPreset(preset) {
+            if (selectedPreset && selectedPreset.id === preset.id) {
+                clearPreset();
+                return;
+            }
+            selectedPreset = preset;
+            localStorage.setItem('selectedPreset', JSON.stringify(preset));
+            updatePresetUI();
+            renderPrompt();
+        }
+
+        // プリセット解除
+        function clearPreset() {
+            selectedPreset = null;
+            localStorage.removeItem('selectedPreset');
+            updatePresetUI();
+            renderPrompt();
+        }
+
+        // プリセットUI更新
+        function updatePresetUI() {
+            const area = document.getElementById('selectedPreset');
+            const text = document.getElementById('selectedPresetText');
+            const negText = document.getElementById('negativePromptText');
+            const negLabel = document.getElementById('negativeLabel');
+            const negNote = document.getElementById('negativeNote');
+
+            if (selectedPreset) {
+                // ポジティブプリセット表示
+                area.classList.remove('hidden');
+                text.textContent = selectedPreset.prompt;
+                // ネガティブプロンプトをプリセット専用に切り替え
+                negText.textContent = selectedPreset.negative;
+                negLabel.textContent = selectedPreset.label + ' 専用';
+                negLabel.className = 'text-xs bg-yellow-300/40 text-yellow-100 px-2 py-1 rounded-full font-bold';
+                negNote.textContent = '✅ ' + selectedPreset.label + ' に最適化されたネガティブプロンプトです';
+            } else {
+                // プリセット未選択：汎用版に戻す
+                area.classList.add('hidden');
+                negText.textContent = BASE_NEGATIVE;
+                negLabel.textContent = '汎用版';
+                negLabel.className = 'text-xs bg-white/20 px-2 py-1 rounded-full';
+                negNote.textContent = '※スタイルプリセットを選択すると最適化されます';
+            }
+            renderStylePresets();
+        }
+
+        function saveToStorage() {
+            localStorage.setItem('selectedTags', JSON.stringify(selectedTags));
+        }
+
+        // カテゴリのレンダリング
+        function renderCategories() {
+            const container = document.getElementById('categories');
+            container.innerHTML = '';
+
+            for (const [categoryKey, categoryData] of Object.entries(TAGS_DATA)) {
+                const div = document.createElement('div');
+                div.className = 'category-card bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl p-3 md:p-4 border border-gray-200';
+                
+                const labelDiv = document.createElement('div');
+                labelDiv.className = 'flex items-center gap-2 mb-2 md:mb-3';
+                
+                const icon = document.createElement('span');
+                icon.className = 'text-xl md:text-2xl';
+                icon.textContent = CATEGORY_ICONS[categoryKey] || '📌';
+                
+                const label = document.createElement('label');
+                label.className = 'block text-xs md:text-sm font-bold text-gray-700';
+                label.textContent = categoryData.label;
+                
+                labelDiv.appendChild(icon);
+                labelDiv.appendChild(label);
+                
+                const select = document.createElement('select');
+                select.className = 'w-full px-3 md:px-4 py-2 md:py-2.5 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white transition text-sm md:text-base';
+                
+                const defaultOption = document.createElement('option');
+                defaultOption.value = '';
+                defaultOption.textContent = '選択してください...';
+                select.appendChild(defaultOption);
+                
+                categoryData.tags.forEach(tag => {
+                    const option = document.createElement('option');
+                    option.value = JSON.stringify(tag);
+                    option.textContent = `${tag.ja} (${tag.en})`;
+                    select.appendChild(option);
+                });
+                
+                select.addEventListener('change', (e) => {
+                    if (e.target.value) {
+                        const tag = JSON.parse(e.target.value);
+                        addTag(tag);
+                        e.target.value = '';
+                    }
+                });
+                
+                div.appendChild(labelDiv);
+                div.appendChild(select);
+                container.appendChild(div);
+            }
+        }
+
+        function addTag(tag) {
+            if (!selectedTags.find(t => t.en === tag.en)) {
+                selectedTags.push(tag);
+                updateUI();
+                saveToStorage();
+            }
+        }
+
+        function removeTag(tagToRemove) {
+            selectedTags = selectedTags.filter(tag => tag.en !== tagToRemove.en);
+            updateUI();
+            saveToStorage();
+        }
+
+        function clearAllTags() {
+            if (confirm('本当に全てのタグを削除しますか？')) {
+                selectedTags = [];
+                updateUI();
+                saveToStorage();
+            }
+        }
+
+        function updateUI() {
+            renderSelectedTags();
+            renderPrompt();
+            updateStats();
+        }
+
+        function updateStats() {
+            const tagCount = selectedTags.length;
+            const charCount = selectedTags.map(t => t.en).join(', ').length;
+            
+            document.getElementById('tagCount').textContent = tagCount;
+            document.getElementById('charCount').textContent = charCount;
+        }
+
+        function renderSelectedTags() {
+            const container = document.getElementById('selectedTags');
+            const clearBtn = document.getElementById('clearAll');
+            
+            if (selectedTags.length === 0) {
+                container.innerHTML = `
+                    <div class="flex items-center justify-center h-24 text-gray-400">
+                        <div class="text-center pulse">
+                            <p class="text-3xl md:text-4xl mb-2">👇</p>
+                            <p class="text-base md:text-lg">タグを選択してください</p>
+                        </div>
+                    </div>
+                `;
+                clearBtn.classList.add('hidden');
+            } else {
+                container.innerHTML = '';
+                clearBtn.classList.remove('hidden');
+                
+                const wrapper = document.createElement('div');
+                wrapper.className = 'flex flex-wrap gap-2';
+                
+                selectedTags.forEach(tag => {
+                    const tagDiv = document.createElement('div');
+                    tagDiv.className = 'tag-badge flex items-center bg-gradient-to-r from-purple-100 to-pink-100 text-purple-800 px-3 py-1.5 md:px-4 md:py-2 rounded-full border-2 border-purple-200 shadow-sm text-sm md:text-base';
+                    
+                    const span = document.createElement('span');
+                    span.className = 'mr-2 font-medium';
+                    span.textContent = tag.ja;
+                    
+                    const button = document.createElement('button');
+                    button.className = 'text-purple-600 hover:text-purple-800 font-bold text-lg md:text-xl transition';
+                    button.textContent = '×';
+                    button.addEventListener('click', () => removeTag(tag));
+                    
+                    tagDiv.appendChild(span);
+                    tagDiv.appendChild(button);
+                    wrapper.appendChild(tagDiv);
+                });
+                
+                container.appendChild(wrapper);
+            }
+        }
+
+        function renderPrompt() {
+            const container = document.getElementById('promptArea');
+            const tagPrompt = selectedTags.map(tag => tag.en).join(', ');
+            const presetPrompt = selectedPreset ? selectedPreset.prompt : '';
+            const fullPrompt = presetPrompt && tagPrompt
+                ? presetPrompt + ', ' + tagPrompt
+                : presetPrompt || tagPrompt;
+
+            if (!fullPrompt) {
+                container.innerHTML = `
+                    <div class="flex items-center justify-center h-24 text-white/60">
+                        <div class="text-center">
+                            <p class="text-3xl md:text-4xl mb-2">📋</p>
+                            <p class="text-base md:text-lg">スタイルまたはタグを選択してください</p>
+                        </div>
+                    </div>
+                `;
+            } else {
+                container.innerHTML = `
+                    <div class="bg-white/10 backdrop-blur-sm p-4 md:p-5 rounded-xl mb-4 border border-white/20">
+                        <p class="text-white font-mono text-xs md:text-sm break-all leading-relaxed">${fullPrompt}</p>
+                    </div>
+                    <button
+                        onclick="copyToClipboard()"
+                        class="w-full px-4 md:px-6 py-3 md:py-4 bg-white text-green-600 rounded-xl hover:bg-gray-100 transition font-bold text-base md:text-lg shadow-lg flex items-center justify-center gap-2"
+                    >
+                        <span class="text-xl md:text-2xl">📋</span>
+                        ポジティブプロンプトをコピー
+                    </button>
+                `;
+            }
+        }
+
+        function copyToClipboard() {
+            const tagPrompt = selectedTags.map(tag => tag.en).join(', ');
+            const presetPrompt = selectedPreset ? selectedPreset.prompt : '';
+            const fullPrompt = presetPrompt && tagPrompt
+                ? presetPrompt + ', ' + tagPrompt
+                : presetPrompt || tagPrompt;
+
+            navigator.clipboard.writeText(fullPrompt).then(() => {
+                const btn = document.querySelector('[onclick="copyToClipboard()"]');
+                const originalHTML = btn.innerHTML;
+                btn.innerHTML = '<span class="text-xl md:text-2xl">✅</span> コピーしました！';
+                btn.classList.add('bg-green-500', 'text-white');
+                btn.classList.remove('bg-white', 'text-green-600');
+                setTimeout(() => {
+                    btn.innerHTML = originalHTML;
+                    btn.classList.remove('bg-green-500', 'text-white');
+                    btn.classList.add('bg-white', 'text-green-600');
+                }, 2000);
+            }).catch(err => {
+                alert('コピーに失敗しました: ' + err);
+            });
+        }
+
+        function copyNegative() {
+            const negativePrompt = document.getElementById('negativePromptText').textContent.trim();
+            navigator.clipboard.writeText(negativePrompt).then(() => {
+                const btn = document.querySelector('[onclick="copyNegative()"]');
+                const originalHTML = btn.innerHTML;
+                btn.innerHTML = '<span class="text-xl md:text-2xl">✅</span> コピーしました！';
+                btn.classList.add('bg-red-500', 'text-white');
+                btn.classList.remove('bg-white', 'text-red-600');
+                setTimeout(() => {
+                    btn.innerHTML = originalHTML;
+                    btn.classList.remove('bg-red-500', 'text-white');
+                    btn.classList.add('bg-white', 'text-red-600');
+                }, 2000);
+            }).catch(err => {
+                alert('コピーに失敗しました: ' + err);
+            });
+        }
+
+        init();
+    </script>
+</body>
+</html>
